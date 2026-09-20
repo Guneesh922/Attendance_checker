@@ -141,6 +141,9 @@ def _get_owner_id(token: dict) -> int:
 class NameBody(BaseModel):
     name: str
 
+class NamesBody(BaseModel):
+    names: list[str]
+
 class FrameBody(BaseModel):
     image_b64: str  # base64-encoded JPEG from the browser webcam canvas
 
@@ -267,6 +270,39 @@ async def verify_owner_face(
         raise HTTPException(status_code=500, detail=str(e))
 
 
+@app.delete("/auth/account", dependencies=[Depends(verify_token)])
+def delete_account(token: dict = Depends(verify_token)):
+    """
+    Delete owner account and all associated data.
+    Called when owner wants to permanently delete their account.
+    
+    This deletes:
+      - Owner profile information and face image
+      - All employees associated with this owner
+      - All attendance records for this owner's employees
+      - Settings and email configuration
+    """
+    try:
+        owner_id = _get_owner_id(token)
+        
+        # Delete all employees and their attendance records
+        logger.info(f"Deleting all employees for owner_id {owner_id}")
+        employees = backend.get_employee_list(owner_id=owner_id)
+        for emp_name, _ in employees:
+            backend.delete_employee(emp_name)
+        
+        # Delete owner record and image
+        logger.info(f"Deleting owner account for owner_id {owner_id}")
+        backend.delete_owner()
+        
+        logger.info(f"Account deleted successfully for owner_id {owner_id}")
+        return {"ok": True, "message": "Account and all associated data deleted successfully"}
+        
+    except Exception as e:
+        logger.error(f"Error deleting account: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
+
+
 # ── Employees ─────────────────────────────────────────────────────────────────
 
 @app.get("/employees/", dependencies=[Depends(verify_token)])
@@ -340,15 +376,19 @@ def get_employee_images(name: str):
 def recognize(body: FrameBody):
     """
     Accepts a base64-encoded JPEG captured from the browser webcam.
-    Returns a list of recognised employee names.
+    Returns:
+      names  – list of recognised employee names (for backward compat)
+      faces  – list of {name, box:{top,right,bottom,left}} for every detected
+               face (name is null for unrecognised faces)
     """
     try:
         raw = base64.b64decode(body.image_b64)
     except Exception:
         raise HTTPException(400, "image_b64 is not valid base64.")
     frame = _decode_upload(raw)
-    names = backend.recognize_faces(frame)
-    return {"names": names}
+    faces = backend.recognize_faces(frame)
+    names = [f["name"] for f in faces if f["name"] is not None]
+    return {"names": names, "faces": faces}
 
 
 # ── Attendance ────────────────────────────────────────────────────────────────
@@ -363,6 +403,20 @@ def mark_entry(body: NameBody):
 def mark_exit(body: NameBody):
     ok = backend.mark_exit(body.name)
     return {"ok": ok}
+
+
+@app.post("/attendance/entry/batch", dependencies=[Depends(verify_token)])
+def mark_entry_batch(body: NamesBody):
+    """Mark entry for multiple employees at once. Returns per-name results."""
+    results = {name: backend.mark_entry(name) for name in body.names}
+    return {"results": results}
+
+
+@app.post("/attendance/exit/batch", dependencies=[Depends(verify_token)])
+def mark_exit_batch(body: NamesBody):
+    """Mark exit for multiple employees at once. Returns per-name results."""
+    results = {name: backend.mark_exit(name) for name in body.names}
+    return {"results": results}
 
 
 @app.get("/attendance/today", dependencies=[Depends(verify_token)])
@@ -475,3 +529,84 @@ def set_email_config(body: EmailConfigBody):
     if body.enabled is not None:
         backend.set_setting("email_enabled", "1" if body.enabled else "0")
     return {"ok": True}
+
+
+# ── Admin/Cleanup ──────────────────────────────────────────────────────────────
+
+@app.post("/admin/cleanup-accounts-without-faces", dependencies=[Depends(verify_token)])
+def cleanup_accounts_without_faces(token: dict = Depends(verify_token)):
+    """
+    Remove all owner accounts that don't have a face registered (image_path is NULL).
+    
+    This is an admin operation that:
+    1. Finds all owners without a registered face
+    2. Deletes their associated employees and attendance records
+    3. Deletes the owner account from the database
+    
+    Returns:
+        { "deleted_count": int, "deleted_accounts": [...] }
+    """
+    try:
+        logger.info("Starting cleanup of accounts without registered faces...")
+        
+        # Get all owners without a face image
+        backend.cur.execute(
+            "SELECT id, email, name FROM owner WHERE image_path IS NULL OR image_path = ''"
+        )
+        owners_without_face = backend.cur.fetchall()
+        
+        if not owners_without_face:
+            logger.info("No accounts found without registered faces.")
+            return {
+                "ok": True,
+                "deleted_count": 0,
+                "deleted_accounts": [],
+                "message": "No accounts without registered faces found"
+            }
+        
+        logger.warning(f"Found {len(owners_without_face)} owner(s) without registered faces")
+        deleted_accounts = []
+        deleted_count = 0
+        
+        for owner_id, email, name in owners_without_face:
+            try:
+                logger.info(f"Deleting account for owner_id {owner_id} ({email})...")
+                
+                # Delete all employees for this owner
+                backend.cur.execute("SELECT name FROM employees WHERE owner_id = %s", (owner_id,))
+                employees = backend.cur.fetchall()
+                
+                for (emp_name,) in employees:
+                    logger.info(f"  - Deleting employee: {emp_name}")
+                    backend.delete_employee(emp_name)
+                
+                # Delete owner record
+                backend.cur.execute("DELETE FROM owner WHERE id = %s", (owner_id,))
+                backend.conn.commit()
+                
+                logger.info(f"✅ Successfully deleted account for {email}")
+                deleted_accounts.append({
+                    "id": owner_id,
+                    "email": email,
+                    "name": name
+                })
+                deleted_count += 1
+                
+            except Exception as e:
+                logger.error(f"Error deleting account {owner_id}: {e}")
+                backend.conn.rollback()
+                continue
+        
+        logger.info(f"Cleanup complete! Deleted {deleted_count}/{len(owners_without_face)} account(s)")
+        
+        return {
+            "ok": True,
+            "deleted_count": deleted_count,
+            "deleted_accounts": deleted_accounts,
+            "message": f"Successfully deleted {deleted_count} account(s) without registered faces"
+        }
+        
+    except Exception as e:
+        logger.error(f"Error during cleanup: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
+

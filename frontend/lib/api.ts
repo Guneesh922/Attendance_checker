@@ -59,6 +59,12 @@ export async function markEntry(name: string) {
 export async function markExit(name: string) {
   return axios.post(`${BASE}/attendance/exit`, { name }, { headers: await headers() });
 }
+export async function markEntryBatch(names: string[]) {
+  return axios.post(`${BASE}/attendance/entry/batch`, { names }, { headers: await headers() });
+}
+export async function markExitBatch(names: string[]) {
+  return axios.post(`${BASE}/attendance/exit/batch`, { names }, { headers: await headers() });
+}
 export async function getToday() {
   return axios.get(`${BASE}/attendance/today`, { headers: await headers() });
 }
@@ -88,3 +94,15 @@ export async function sendReport() {
 export async function saveEmailConfig(payload: object) {
   return axios.put(`${BASE}/email/config`, payload, { headers: await headers() });
 }
+
+// ── Account Management ──────────────────────────────────────────────────────
+export async function deleteAccount() {
+  return axios.delete(`${BASE}/auth/account`, { headers: await headers() });
+}
+
+// ── Admin/Cleanup ────────────────────────────────────────────────────────────
+export async function cleanupAccountsWithoutFaces() {
+  return axios.post(`${BASE}/admin/cleanup-accounts-without-faces`, {}, { headers: await headers() });
+}
+
+

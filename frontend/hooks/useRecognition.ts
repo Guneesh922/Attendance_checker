@@ -2,10 +2,23 @@
 import { useRef, useCallback, useState } from "react";
 import { recognize } from "../lib/api";
 
-const POLL_MS = 2000; // poll every 2 s
+const POLL_MS = 2000;
+
+export interface FaceBox {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+
+export interface DetectedFace {
+  name: string | null;
+  box: FaceBox;
+}
 
 export function useRecognition(captureBase64: () => string | null) {
   const [detected, setDetected] = useState<string[]>([]);
+  const [faces, setFaces] = useState<DetectedFace[]>([]);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const start = useCallback(() => {
@@ -15,6 +28,7 @@ export function useRecognition(captureBase64: () => string | null) {
       try {
         const { data } = await recognize(b64);
         setDetected(data.names ?? []);
+        setFaces(data.faces ?? []);
       } catch {
         // network hiccup — keep polling silently
       }
@@ -24,7 +38,8 @@ export function useRecognition(captureBase64: () => string | null) {
   const stop = useCallback(() => {
     if (timerRef.current) clearInterval(timerRef.current);
     setDetected([]);
+    setFaces([]);
   }, []);
 
-  return { detected, start, stop };
+  return { detected, faces, start, stop };
 }

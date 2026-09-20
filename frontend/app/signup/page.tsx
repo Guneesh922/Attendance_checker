@@ -160,11 +160,6 @@ export default function SignupPage() {
     }
   }
 
-  function skipFaceCapture() {
-    document.cookie = "session=1; path=/; max-age=3600; SameSite=Strict";
-    router.replace("/");
-  }
-
   return (
     <div className="flex min-h-screen items-center justify-center px-4">
       {step === "form" ? (
@@ -261,7 +256,7 @@ export default function SignupPage() {
           <div className="mb-8 text-center">
             <div className="mb-3 text-4xl">📸</div>
             <h1 className="text-2xl font-bold text-white">Capture Your Face</h1>
-            <p className="mt-1 text-sm text-slate-400">This enables secure face-based authentication</p>
+            <p className="mt-1 text-sm text-slate-400">Required for secure face-based authentication</p>
           </div>
 
           <div className="space-y-4">
@@ -292,14 +287,6 @@ export default function SignupPage() {
               className="btn-primary w-full"
             >
               {loading ? "Capturing face…" : "Capture & Continue"}
-            </button>
-
-            <button
-              onClick={skipFaceCapture}
-              disabled={loading}
-              className="w-full rounded-lg border border-slate-600 bg-slate-800/50 py-2 text-sm font-medium text-slate-300 hover:bg-slate-800 disabled:opacity-50"
-            >
-              Skip for Now
             </button>
           </div>
         </div>

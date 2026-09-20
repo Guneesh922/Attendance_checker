@@ -1011,12 +1011,13 @@ class AttendanceBackend:
     def recognize_faces(self, frame):
         """
         Recognize faces in a frame.
-        
+
         Args:
             frame: OpenCV BGR frame
-            
+
         Returns:
-            List of recognized employee names
+            List of dicts: {"name": str|None, "box": {"top","right","bottom","left"}}
+            name is None for unrecognised faces. Coordinates are in original frame pixels.
         """
         if not self.known_encodings:
             return []
@@ -1028,15 +1029,29 @@ class AttendanceBackend:
             locs = face_recognition.face_locations(rgb)
             encs = face_recognition.face_encodings(rgb, locs)
 
-            detected = set()
-            for e in encs:
+            scale = 1.0 / FACE_DETECTION_SCALE_FACTOR
+            seen: set = set()
+            result = []
+            for loc, e in zip(locs, encs):
+                top, right, bottom, left = loc
+                box = {
+                    "top": int(top * scale),
+                    "right": int(right * scale),
+                    "bottom": int(bottom * scale),
+                    "left": int(left * scale),
+                }
                 matches = face_recognition.compare_faces(
                     self.known_encodings, e, tolerance=FACE_RECOGNITION_TOLERANCE
                 )
+                name = None
                 if True in matches:
-                    detected.add(self.known_names[matches.index(True)])
+                    candidate = self.known_names[matches.index(True)]
+                    if candidate not in seen:
+                        name = candidate
+                        seen.add(name)
+                result.append({"name": name, "box": box})
 
-            return list(detected)
+            return result
         except Exception as e:
             logger.error(f"Error recognizing faces: {e}", exc_info=True)
             return []
