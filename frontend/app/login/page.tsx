@@ -16,6 +16,20 @@ export default function LoginPage() {
     setError("");
     setLoading(true);
     try {
+      // Reviewer username (no "@") -> demo workspace with sample data only
+      if (!email.includes("@")) {
+        const res = await fetch("/api/demo-login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ username: email, password }),
+        });
+        if (!res.ok) {
+          const body = await res.json().catch(() => ({}));
+          throw new Error(body.error ?? "Login failed");
+        }
+        router.replace("/");
+        return;
+      }
       const { error: err } = await supabase().auth.signInWithPassword({ email, password });
       if (err) throw err;
       router.replace("/");
@@ -44,7 +58,9 @@ export default function LoginPage() {
               <label className="label">Email</label>
               <input
                 className="input"
-                type="email"
+                type="text"
+                inputMode="email"
+                autoCapitalize="none"
                 placeholder="you@company.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -69,6 +85,9 @@ export default function LoginPage() {
               {loading ? "Signing in…" : "Sign In"}
             </button>
           </form>
+          <p className="text-center text-xs text-slate-500">
+            Reviewers: use the username and password provided in the application.
+          </p>
         </div>
 
         <p className="mt-6 text-center text-sm text-slate-400">

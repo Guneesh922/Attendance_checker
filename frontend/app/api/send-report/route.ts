@@ -2,6 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import nodemailer from "nodemailer";
 
 export async function POST(req: NextRequest) {
+  if (req.cookies.get("markit_demo")?.value === "1") {
+    return NextResponse.json({ error: "Email reports are disabled in the demo workspace." }, { status: 403 });
+  }
   try {
     const { smtp_user, smtp_pass, recipients, subject, html_body } = await req.json();
 

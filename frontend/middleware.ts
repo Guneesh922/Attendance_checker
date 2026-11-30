@@ -2,7 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
-const PUBLIC_PATHS = ["/login", "/signup"];
+const PUBLIC_PATHS = ["/login", "/signup", "/api/demo-login"];
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
@@ -14,6 +14,11 @@ export async function middleware(request: NextRequest) {
     pathname.startsWith("/models") ||
     pathname === "/favicon.ico"
   ) {
+    return NextResponse.next();
+  }
+
+  // Demo workspace: all data is client-side sample data, so skip Supabase auth
+  if (request.cookies.get("markit_demo")?.value === "1") {
     return NextResponse.next();
   }
 

@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { supabase } from "../lib/supabase";
+import { useIsDemo } from "../lib/demo";
 
 const LINKS = [
   { href: "/",           label: "Dashboard", icon: "◈" },
@@ -15,6 +16,7 @@ const LINKS = [
 export default function Nav() {
   const pathname = usePathname();
   const router = useRouter();
+  const demo = useIsDemo();
 
   async function logout() {
     await supabase().auth.signOut();
@@ -28,6 +30,14 @@ export default function Nav() {
         <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600 text-white font-bold text-sm">M</div>
         <span className="text-lg font-bold tracking-tight text-white">Mark-it</span>
       </div>
+
+      {demo && (
+        <div className="px-3 pt-3">
+          <span className="block rounded-full border border-amber-500/40 bg-amber-900/30 px-3 py-1 text-center text-xs font-medium text-amber-300">
+            Demo workspace — sample data
+          </span>
+        </div>
+      )}
 
       {/* Links */}
       <nav className="flex-1 space-y-0.5 overflow-y-auto p-3">

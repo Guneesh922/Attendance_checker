@@ -2,6 +2,7 @@
 import { useState, useEffect, useCallback } from "react";
 import Layout from "../../components/Layout";
 import { supabase } from "../../lib/supabase";
+import { useIsDemo } from "../../lib/demo";
 
 // ─── shared types ──────────────────────────────────────────────────────────────
 
@@ -146,9 +147,10 @@ type Tab = "today" | "monthly" | "search";
 
 export default function ReportsPage() {
   const [verified, setVerified] = useState(false);
+  const demo = useIsDemo(); // demo workspace skips the password gate
   const [tab, setTab] = useState<Tab>("today");
 
-  if (!verified) {
+  if (!verified && !demo) {
     return (
       <Layout>
         <PasswordGate onVerified={() => setVerified(true)} />
