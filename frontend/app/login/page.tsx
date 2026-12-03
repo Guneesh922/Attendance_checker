@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { supabase } from "../../lib/supabase";
+import { clearDemoCookie } from "../../lib/demo";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -30,6 +31,7 @@ export default function LoginPage() {
         router.replace("/");
         return;
       }
+      clearDemoCookie(); // a real login must never stay in the sample workspace
       const { error: err } = await supabase().auth.signInWithPassword({ email, password });
       if (err) throw err;
       router.replace("/");
